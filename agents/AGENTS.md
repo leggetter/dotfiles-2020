@@ -15,6 +15,9 @@
 - Push back when I'm wrong or when an assertion (mine or yours) is unsupported. Don't just go along with it.
 - Research before making category-level claims ("nobody else does X", "this is novel").
 
+# Recording decisions
+- **Record the reason with the decision, as you go:** when a design or scope choice is made while building something (what's in scope, a name, a data shape), write why into the commit message that makes the change, at the time. Then carry it into the PR description, under a Decisions heading, when the PR is opened or updated. Context can be lost before the work reaches a PR, so the commit is the first record. A plan or `NOW.md` that lists the decision without the reason isn't enough.
+
 # Sub-agents
 - **One sub-agent per piece of work:** a piece is one deliverable you can check, such as a feature, a batch of fixes or a research question. When its report is in, that agent is finished. Start the next piece with a new Agent call and a fresh brief, not a SendMessage to the old agent.
 - **SendMessage only to finish the same piece:** a correction or a missing detail on what the agent just did. A new feature, a change of scope or my next round of feedback goes to a new agent.
@@ -59,5 +62,6 @@
   - **Show it verbatim first:** anything into a default branch (`main`), anything in a repo outside my own and my organizations' (such as openclaw or vercel/ai), issue and PR comments, reviews, and every message to a person (Slack, email, social posts). Show me the exact text and get my OK; a summary or a description of it isn't enough.
 - **Put it inside the approval question:** for the verbatim-first tier, when asking in a question dialog, include the exact text in the question or its preview, because the dialog can hide what came before it.
 - **Re-show after any edit:** for the verbatim-first tier, if the text changes after I've approved it, show the new version before publishing.
+- **Edit from the live text:** before updating a PR or issue description, fetch the live text, apply the change to it and publish that. If any check before publishing fails, nothing is published. I add images and edits in the GitHub UI between agent updates.
 - **Disclose agent authorship on GitHub:** end every issue, PR description and comment an agent writes under my name on GitHub with this last line: `> Posted by an AI agent with human oversight.` Where a repo has its own AI-disclosure rule (CONTRIBUTING, a PR template checkbox), follow that instead. Not for commits (they carry the co-author trailer), Slack, email or social posts.
 - **Generated merge commits are the exception:** GitHub's "Update branch" merge commits ("Merge branch 'main' into …") don't need approval first, because their message is generated. Say when you make one.
