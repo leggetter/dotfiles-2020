@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Shortcut for Steam Save Profiles configured for Scale the Depths."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+
+def main():
+    tool = Path(__file__).resolve().parents[1] / "steam-save-profiles" / "steam-save-profiles"
+    args = sys.argv[1:]
+    if not args:
+        print("Usage: scale-depths-saves {init|create|switch|status} [profile]", file=sys.stderr)
+        return 2
+    legacy = Path.home() / "Documents" / "Scale the Depths Saves"
+    if legacy.exists():
+        print(f"Old profile storage exists at {legacy}. Keep using the original script until those saves are migrated.", file=sys.stderr)
+        return 2
+    command = [sys.executable, str(tool), args[0], "scale-depths", *args[1:]]
+    return subprocess.run(command).returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

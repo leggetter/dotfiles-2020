@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Switch named local save profiles for games with a single save directory."""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+from datetime import datetime
+from pathlib import Path
+
+
+DEFAULT_ROOT = Path.home() / "Documents" / "Steam Save Profiles"
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\Z")
+
+
+def error(message):
+    raise SystemExit(f"Error: {message}")
+
+
+def preset_path(game):
+    if game != "scale-depths":
+        return None
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support/com.Glass-Gecko-Games.Scale-The-Depths"
+    if os.name == "nt":
+        return Path.home() / "AppData/LocalLow/Glass Gecko Games/Scale The Depths"
+    return None
+
+
+def absolute(path):
+    return Path(os.path.expandvars(str(path))).expanduser().resolve()
+
+
+def check_name(value):
+    if not NAME.fullmatch(value):
+        error("Names must contain only letters, digits, hyphens, and underscores, and start with a letter or digit.")
+    return value
+
+
+def check_paths(save, root):
+    if save == root or save in root.parents or root in save.parents:
+        error("The profile storage must be separate from the live save directory.")
+
+
+def game_dir(root, game):
+    return root / "games" / check_name(game)
+
+
+def load_state(folder):
+    file = folder / "state.json"
+    if not file.is_file():
+        error(f"Game is not initialized: {folder.name}. Run 'init' first.")
+    try:
+        state = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        error(f"Cannot read {file}: {exc}")
+    if state.get("version") != 1 or not isinstance(state.get("save_dir"), str):
+        error(f"Unsupported or invalid state file: {file}")
+    check_name(state.get("active", ""))
+    return state
+
+
+def save_state(folder, state):
+    temp = folder / "state.json.tmp"
+    temp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    os.replace(temp, folder / "state.json")
+
+
+def copy_dir(source, destination):
+    if destination.exists():
+        error(f"Refusing to overwrite {destination}")
+    shutil.copytree(source, destination, symlinks=True)
+
+
+def confirm(game, save):
+    print(f"Game: {game}\nLive save directory: {save}")
+    print("Quit the game. If it uses Steam Cloud, disable Cloud for this game in Steam Properties → General.")
+    print("Keep Cloud off while switching profiles; this tool cannot change Steam's Cloud setting.")
+    if input("Type READY to continue: ").strip() != "READY":
+        error("Cancelled. No live saves were changed.")
+
+
+def initialize(root, game, save_arg, profile):
+    folder = game_dir(root, game)
+    if folder.exists():
+        error(f"{game} is already initialized at {folder}")
+    save = absolute(save_arg or preset_path(game) or "")
+    if not save_arg and not preset_path(game):
+        error("Supply --save-dir for this game; its save location cannot be inferred safely.")
+    check_paths(save, root)
+    if not save.is_dir() or not any(save.iterdir()):
+        error(f"Save directory is missing or empty: {save}")
+    confirm(game, save)
+    (folder / "profiles").mkdir(parents=True)
+    try:
+        copy_dir(save, folder / "profiles" / profile)
+        save_state(folder, {"version": 1, "game": game, "save_dir": str(save), "active": profile})
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+    print(f"Saved current game as profile '{profile}'. Live files were not changed.")
+    print(f"Profiles and recovery snapshots: {folder}")
+
+
+def create(root, game, profile, copy_from):
+    folder = game_dir(root, game)
+    state = load_state(folder)
+    target = folder / "profiles" / check_name(profile)
+    if target.exists():
+        error(f"Profile already exists: {profile}")
+    if copy_from:
+        if copy_from == state["active"]:
+            source = absolute(state["save_dir"])
+            confirm(game, source)
+        else:
+            source = folder / "profiles" / check_name(copy_from)
+        if not source.is_dir():
+            error(f"Source profile does not exist: {copy_from}")
+        copy_dir(source, target)
+        print(f"Created '{profile}' as a copy of '{copy_from}'.")
+    else:
+        target.mkdir()
+        print(f"Created empty profile '{profile}'. Switch to it to start fresh.")
+
+
+def snapshot(save, folder, active):
+    snapshots = folder / "snapshots"
+    snapshots.mkdir(exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    target = snapshots / f"{stamp}_{active}"
+    suffix = 2
+    while target.exists():
+        target = snapshots / f"{stamp}_{active}_{suffix}"
+        suffix += 1
+    copy_dir(save, target)
+    return target
+
+
+def switch(root, game, target):
+    folder = game_dir(root, game)
+    state = load_state(folder)
+    target = check_name(target)
+    active = state["active"]
+    if target == active:
+        print(f"'{target}' is already active. Nothing changed.")
+        return
+    save = absolute(state["save_dir"])
+    check_paths(save, root)
+    target_dir = folder / "profiles" / target
+    active_dir = folder / "profiles" / active
+    if not save.is_dir() or not target_dir.is_dir() or not active_dir.is_dir():
+        error("Live save or profile directory is missing; run 'status' and inspect before switching.")
+    incoming = save.with_name(save.name + ".steam-profiles-incoming")
+    outgoing = save.with_name(save.name + ".steam-profiles-outgoing")
+    next_active = folder / "profiles" / ".next-active"
+    previous_active = folder / "profiles" / ".previous-active"
+    if any(path.exists() for path in (incoming, outgoing, next_active, previous_active)):
+        error("An earlier switch may have been interrupted. Inspect the staging folders before retrying.")
+    confirm(game, save)
+    recovery = snapshot(save, folder, active)
+    try:
+        copy_dir(save, next_active)
+        copy_dir(target_dir, incoming)
+        os.replace(save, outgoing)
+        os.replace(incoming, save)
+        os.replace(active_dir, previous_active)
+        os.replace(next_active, active_dir)
+        save_state(folder, {**state, "active": target})
+    except Exception as exc:
+        # Restore both the live directory and the stored active profile.
+        if outgoing.exists():
+            if save.exists():
+                shutil.rmtree(save)
+            os.replace(outgoing, save)
+        if previous_active.exists():
+            if active_dir.exists():
+                shutil.rmtree(active_dir)
+            os.replace(previous_active, active_dir)
+        for path in (incoming, next_active):
+            if path.exists():
+                shutil.rmtree(path)
+        error(f"Switch failed: {exc}. Recovery snapshot: {recovery}")
+    for path in (outgoing, previous_active):
+        try:
+            shutil.rmtree(path)
+        except OSError as exc:
+            print(f"Warning: could not remove temporary directory {path}: {exc}")
+    print(f"Active profile: {target}\nRecovery snapshot of '{active}': {recovery}")
+
+
+def status(root, game):
+    folder = game_dir(root, game)
+    state = load_state(folder)
+    print(f"Game: {game}\nActive profile: {state['active']}\nLive save: {state['save_dir']}")
+    print(f"Profiles: {', '.join(sorted(p.name for p in (folder / 'profiles').iterdir() if p.is_dir() and not p.name.startswith('.')))}")
+    print(f"Recovery snapshots: {len(list((folder / 'snapshots').iterdir())) if (folder / 'snapshots').is_dir() else 0}")
+    save = absolute(state["save_dir"])
+    stages = [save.with_name(save.name + suffix) for suffix in (".steam-profiles-incoming", ".steam-profiles-outgoing")]
+    stages += [folder / "profiles" / name for name in (".next-active", ".previous-active")]
+    if any(path.exists() for path in stages):
+        print("Warning: an interrupted switch left staging folders; inspect them before switching again.")
+    print("Steam Cloud: check manually; keep it off when using multiple local profiles.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--vault-root", type=Path, default=DEFAULT_ROOT, help="Local profile storage directory")
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("init", help="Register a game and back up its current save")
+    init.add_argument("game", help="Short game ID, such as scale-depths")
+    init.add_argument("--save-dir", type=Path, help="Directory containing this game's saves")
+    init.add_argument("--profile", default="main", help="Name for the current save (default: main)")
+    new = commands.add_parser("create", help="Create a new named profile")
+    new.add_argument("game")
+    new.add_argument("profile")
+    new.add_argument("--copy-from", help="Copy an existing profile instead of starting fresh")
+    change = commands.add_parser("switch", help="Switch the live save to a profile")
+    change.add_argument("game")
+    change.add_argument("profile")
+    view = commands.add_parser("status", help="Show active and available profiles")
+    view.add_argument("game")
+    args = parser.parse_args()
+    root = absolute(args.vault_root)
+    if args.command == "init":
+        initialize(root, args.game, args.save_dir, check_name(args.profile))
+    elif args.command == "create":
+        create(root, args.game, args.profile, args.copy_from)
+    elif args.command == "switch":
+        switch(root, args.game, args.profile)
+    else:
+        status(root, args.game)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        error("Cancelled.")

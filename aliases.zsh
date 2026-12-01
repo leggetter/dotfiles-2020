@@ -59,3 +59,8 @@ alias stash="git stash -u"
 alias unstage="git restore --staged ."
 alias wip="commit wip"
 alias server="python -m http.server 8000"
+
+# System
+alias stale-watchers="$DOTFILES/scripts/stale-watchers/stale-watchers"
+alias scale-depths-saves="$DOTFILES/scripts/scale-depths-saves/scale-depths-saves"
+alias steam-save-profiles="$DOTFILES/scripts/steam-save-profiles/steam-save-profiles"
