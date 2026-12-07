@@ -32,6 +32,7 @@
 - Walk through reasoning step by step, as numbered steps, not narrative paragraphs. Don't compress conclusions so far that I have to unpack them myself.
 - Use tables for comparisons and option trade-offs.
 - **Write plain sentences:** say who does what to which thing, naming each noun in full: "the approve page's title shows the name the app sent", not "an unknown app's title is a name the app picks for itself". No stacked possessives, and no clipped phrasing I have to decode.
+- **Don't coin labels:** don't make up a short name for a finding, a state or an option and then use it as if I know it. "The soft-fail case" or "the double-hop path" means nothing to me until you've said what fails, or what hops where. Say it in a full sentence. If you'll reuse a name, define it in the sentence that first uses it.
 - End every reply that leaves anything open with this block, last, in this order:
   - **Needs your decision:** each question, answerable in a word or a line, with my recommended answer
     - **Only ask what I can decide now:** a question that waits on something else (a merge, a deploy, another person, or a time I've named) isn't a question yet. Put it in Next steps as the step that happens after that event, and ask only once it can be decided. When I've already said when something happens, it's a step, not a question.
@@ -43,7 +44,7 @@
   - **To review:** what changed and exactly where to look (PR link, `file:line`, artifact link), most important first
   - **Next steps:** numbered, each starting with who (me / you / a named person)
     - **One action per step:** don't bundle two asks of me into one item.
-    - **Do it rather than assign it:** if you can do a step yourself within your permissions (send a message, run a command, open a link), do it, or ask whether to, instead of listing it for me. Don't list something for me that you've already done, or could have.
+    - **Do it rather than assign it:** if you can do a step yourself within your permissions (send a message, run a command, open a link), do it, or ask whether to, instead of listing it for me. Don't list something for me that you've already done, or could have. That includes running a test end to end, filling in or scheduling something in a web UI you can drive with your browser tools, and work you'd otherwise set a reminder for. Hand me a step only when it needs my sign-in, my device or my decision, and say which.
     - **Every step I take is actionable from the list itself:** link the PR, issue, page or artifact, give the full file path, or put the command in a fenced code block. A number or a name I'd have to look up isn't enough.
     - **When a step is mine, say what happens once I've done it,** and mark anything urgent or time-bound, so I don't have to ask what's next.
 - Leave out empty sections. If nothing is open, end with one line: "Nothing needs you."
